@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "briefing-telegram-token"
+description = "Telegram bot credential"
+regex = '''\b[0-9]{7,12}:[a-zA-Z0-9_-]{30,50}\b'''

@@ -1,0 +1,76 @@
+name: Daily market briefing
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Generate a review copy without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate market briefing
+        id: generate
+        run: python3 generate_briefing.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: market-briefing-${{ github.run_id }}
+          path: report.md
+          if-no-files-found: error
+      - name: Show briefing in run summary
+        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Authenticate Telegram bot
+        if: ${{ !inputs.preview }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          curl --silent --fail --max-time 30 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" |
+            jq -e '.ok and .result.is_bot' > /dev/null
+      - name: Deliver briefing to Telegram
+        if: ${{ !inputs.preview }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 send_summary.py
+      - name: Publish verified briefing to webhook
+        if: ${{ !cancelled() && !inputs.preview && steps.generate.outcome == 'success' }}
+        env:
+          PUBLICATION_WEBHOOK_URL: ${{ secrets.PUBLICATION_WEBHOOK_URL }}
+          PUBLICATION_WEBHOOK_TOKEN: ${{ secrets.PUBLICATION_WEBHOOK_TOKEN }}
+        run: |
+          if [[ -z "$PUBLICATION_WEBHOOK_URL" ]]; then echo Webhook unconfigured; exit 0; fi
+          headers=()
+          if [[ -n "$PUBLICATION_WEBHOOK_TOKEN" ]]; then
+            headers=(-H "Authorization: Bearer $PUBLICATION_WEBHOOK_TOKEN")
+          fi
+          jq -n --rawfile markdown report.md --arg id "$GITHUB_RUN_ID" \
+            '{event:"briefing.published",run_id:$id,markdown:$markdown}' > "$RUNNER_TEMP/publication.json"
+          status=$(curl --silent --max-time 60 --proto '=https' -o /dev/null -w '%{http_code}' \
+            -H 'Content-Type: application/json' -H "Idempotency-Key: $GITHUB_RUN_ID" "${headers[@]}" \
+            --data-binary "@$RUNNER_TEMP/publication.json" "$PUBLICATION_WEBHOOK_URL")
+          [[ "$status" == 2?? ]] || { echo "Webhook returned HTTP $status"; exit 1; }
+
+      - name: Render trilingual PDF
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        id: pdf
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core poppler-utils
+          python3 render_pdf.py
+          pdffonts briefing.pdf | grep -i Tamil
+          pdffonts briefing.pdf | grep -i Malayalam
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.pdf.outcome == 'success' }}
+        with:
+          name: trilingual-pdf-${{ github.run_id }}
+          path: briefing.pdf
+          if-no-files-found: error

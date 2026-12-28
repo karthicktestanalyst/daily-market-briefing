@@ -1,0 +1,24 @@
+[SCHEDULER_CONFIG]
+schedule: BEGIN:VEVENT
+DTSTART;TZID=Asia/Kolkata:20261228T083000
+RRULE:FREQ=DAILY;BYHOUR=8;BYMINUTE=30;BYSECOND=0
+END:VEVENT
+market_calendar: NSE_BSE_TRADING_DAYS (skip weekends and exchange holidays for full briefings; carry forward prior EOD)
+title: Daily market briefing
+notification_text: Your Daily Market Briefing is ready
+lookback_window: past_24_hours
+languages: [English, Tamil]
+[/SCHEDULER_CONFIG]
+
+Begin the report with “Your Daily Market Briefing is ready”. Give the complete English briefing, then a clearly separated, complete Tamil briefing with matching figures. Verify session status with NSE/BSE equity calendars and special-session notices. On weekends and exchange holidays, give only a brief closure notice in each language with the latest dated closes and next-session date and outlook.
+
+On trading days use only verified news and market data from the 24 hours ending at 8:30 AM IST. Explicitly label and date prior end-of-day inputs carried forward across closures or publication gaps. Cite timestamped reliable sources, preferably exchanges, regulators, company filings and official releases. Flag unavailable figures and topics with no verified update.
+
+For Nifty 50, Bank Nifty and BSE Sensex show prior cash close, estimated opening points and gap versus close using timestamped GIFT Nifty and relevant futures, distinguishing indirect cues. Show S1, S2, S3, Pivot, R1, R2, R3 using classic floor pivots from the prior completed cash session’s high, low and close. Give each index’s estimated full-day low–high range and its basis. Cover India VIX, expiry-specific options OI concentrations, max pain and OI PCR, crude oil and net FII/DII cash flows in ₹ crore.
+
+Cover U.S. stocks, Treasury yields and U.S. government news; verified Iran–U.S., Russia–Ukraine and other major political developments; Indian and global trade and insider disclosures, including SEBI PIT/SAST disclosures and bulk/block deals; other global markets and economic releases; and index statistics and constituent company developments, including deals and quarterly results. Explain likely market impact and distinguish estimates from observed facts.
+Use the supplied report date in Asia/Kolkata. Cite sources with clickable links next to claims. Use web search to verify data. If source access fails, explicitly mark affected coverage unavailable.
+
+This is a pre-market briefing. On trading mornings, label opening estimates, pivots and forecast ranges with today’s session date. Use the most recent completed session as the reference for closing levels and pivots. Distinguish live U.S. readings from the prior U.S. closing session. Use the exact Markdown section headings "## English" and "## தமிழ்", in that order, and include source links in each section, including closure notices.
+
+For each index give prior high, low, close, GIFT-based opening estimate, S3/S2/S1/PP/R1/R2/R3 table and daily range. Map seller support S2–S1 against put OI, potential DII support S3–S2 with cash flows, resistance R1–R2, R3 and peak call OI separately. Include VIX implied daily movement. When requested, create a standalone Tamil PDF with every section, table, zone and trigger.
