@@ -107,6 +107,34 @@ def large_deals(cutoff):
     return result
 
 
+MONEYCONTROL = "https://www.moneycontrol.com/live-index/gift-nifty"
+
+
+def moneycontrol_quote(page, observed):
+    script = re.search(r'__NEXT_DATA__[^>]*>(.*?)</script>', page, re.S)
+    if not script:
+        return None
+    props = json.loads(script.group(1))["props"]["pageProps"]
+    row = props["consumptionData"]["stockData"]
+    if row["stkexchg"].strip().upper() != "GIFT NIFTY":
+        return None
+    stamp = datetime.strptime(row["lastupd"], "%d %b, %Y %H:%M").replace(tzinfo=IST)
+    if not timedelta(0) <= observed - stamp <= timedelta(minutes=15):
+        return None
+    last, previous, opening, high, low = (
+        float(str(row[key]).replace(",", ""))
+        for key in ("lastprice", "prevclose", "open", "high", "low")
+    )
+    if not (0 < low <= last <= high and low <= opening <= high and previous > 0):
+        return None
+    return stamp, last, (last-previous)*100/previous, (previous, opening, high, low)
+
+
+def live_gift():
+    page = read(MONEYCONTROL).decode("utf-8")
+    return moneycontrol_quote(page, datetime.now(IST))
+
+
 def gift(cutoff):
     payload = json.loads(read(NSE + "marketStatus"))
     rows = payload.get("giftnifty") or payload.get("giftNifty") or []
@@ -121,8 +149,8 @@ def gift(cutoff):
                 continue
         else:
             continue
-        if timedelta(0) <= cutoff - stamp <= timedelta(hours=12):
-            return stamp, float(row["LASTPRICE"]), float(row["PERCHANGE"])
+        if timedelta(0) <= cutoff - stamp <= timedelta(minutes=15):
+            return stamp, float(row["LASTPRICE"]), float(row["PERCHANGE"]), None
 
 
 def option_levels(exchange, day, today):

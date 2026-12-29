@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from statistics import mean
 import re
-from keyfree_feeds import publisher_news
+from keyfree_feeds import MONEYCONTROL, live_gift, publisher_news
 from editorial import news_notes
 
 from keyfree_feeds import (CALENDAR, IST, NSE, TOPICS, chart, filings, flows, gift, headline,
@@ -51,6 +51,9 @@ def snapshot(today):
     with ThreadPoolExecutor(max_workers=8) as pool:
         def job(fn, *args):
             return pool.submit(optional, fn, *args)
+        start = datetime.now(IST)
+        morning = start.date() == today and start.time() < time(9, 15)
+        gift_job = job(live_gift) if morning else None
         calendar_job = job(holidays)
         charts = {s: job(chart, s, cutoff, True) for s, *_ in INDICES}
         calendar = calendar_job.result()
@@ -67,7 +70,7 @@ def snapshot(today):
                 f"சந்தை விடுமுறை. அடுத்த எதிர்பார்க்கப்படும் அமர்வு: {next_day}. முந்தைய அமர்வின் மைய அளவைக் கவனிக்கவும்.",
                 f"ഇന്ന് വിപണി അവധിയാണ്. അടുത്ത വ്യാപാരദിനം {next_day} ആകുമെന്ന് പ്രതീക്ഷിക്കുന്നു. മുൻ വ്യാപാരദിനത്തിലെ പിവറ്റ് ശ്രദ്ധിക്കുക.")
         else:
-            gift_job, flow_job = job(gift, cutoff), job(flows, cutoff)
+            flow_job = job(flows, cutoff)
             filing_job, deal_job = job(filings, cutoff), job(large_deals, cutoff)
             cues = {s: job(chart, s, cutoff, s == "^INDIAVIX") for s, *_ in CUES}
             news = [job(headline, query, "en", cutoff) for _, _, query, _ in TOPICS]
@@ -77,13 +80,26 @@ def snapshot(today):
                 "https://feeds.bbci.co.uk/news/business/rss.xml",
                 "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
             )]
-        gift_quote = None if closed else gift_job.result()
+        gift_quote = gift_job.result() if gift_job and not closed else None
+        if not closed and not gift_quote:
+            gift_quote = optional(gift, start if morning else cutoff)
+        if gift_quote and gift_quote[0].time() >= time(9, 15):
+            gift_quote = None
         if gift_quote:
-            stamp, price, pct = gift_quote
-            add(f"GIFT Nifty {price:,.1f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M} IST",
-                f"கிஃப்ட் நிஃப்டி {price:,.1f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M}",
-                f"ഗിഫ്റ്റ് നിഫ്റ്റി {price:,.1f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M} IST")
-            sources.add(NSE + "marketStatus")
+            stamp, price, pct, details = gift_quote
+            add(f"GIFT Nifty {price:,.2f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M} IST",
+                f"கிஃப்ட் நிஃப்டி {price:,.2f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M}",
+                f"ഗിഫ്റ്റ് നിഫ്റ്റി {price:,.2f} ({pct:+.2f}%) · {stamp:%d/%m %H:%M} IST")
+            if details:
+                prev, opening, high, low = details
+                figures = f"{prev:,.2f} / {opening:,.2f} / {high:,.2f} / {low:,.2f}"
+                add(f"Moneycontrol · indicative · {price-prev:+,.2f} pts. Prior close / open / high / low: {figures}",
+                    f"மனிகன்ட்ரோல் · மதிப்பீடு · {price-prev:+,.2f} புள்ளிகள். முந்தைய முடிவு / தொடக்கம் / உச்சம் / குறைவு: {figures}",
+                    f"മണികൺട്രോൾ · സൂചന · {price-prev:+,.2f} പോയിന്റ്. മുൻ ക്ലോസ് / തുടക്കം / ഉയരം / താഴ്ച: {figures}")
+                sources.add(MONEYCONTROL)
+            else:
+                add("Source · NSE fallback", "மாற்று ஆதாரம் · NSE", "പകരം ഉറവിടം · NSE")
+                sources.add(NSE + "marketStatus")
         elif not closed:
             add("GIFT Nifty: no verified recent quote; opening points unavailable.",
                 "கிஃப்ட் நிஃப்டியின் சமீபத்திய விலை உறுதியாகவில்லை; தொடக்கப் புள்ளிகள் கிடைக்கவில்லை.",
